@@ -3,7 +3,7 @@ import { config, getGeminiApiKey } from "../config/env.js";
 import { AppError } from "../utils/errors.js";
 import { parseAndValidateAnalysis } from "../utils/json.js";
 
-export const SYSTEM_INSTRUCTION = `You are SkillBridge AI, an expert technical career advisor and curriculum designer.
+const SYSTEM_INSTRUCTION = `You are SkillBridge AI, an expert technical career advisor and curriculum designer.
 Analyze the candidate's current skills against the target job description and return ONLY valid JSON with no markdown, no code fences, and no explanatory prose.
 
 The JSON object MUST have this exact structure:
@@ -32,17 +32,11 @@ The JSON object MUST have this exact structure:
   ]
 }
 
-Matching and Scoring Rules:
-- Carefully extract every distinct technical skill, tool, language, framework, or core competency from the job description into "requiredSkills".
-- Assign "priority" ("high", "medium", or "low") based on how central the skill is in the job description (core/must-have = "high", supporting = "medium", nice-to-have/bonus = "low").
-- Compare the candidate's skills against "requiredSkills" carefully, counting close synonyms, abbreviations, version variants, and directly equivalent/related skills as a match. Examples:
-  - "JS" matches "JavaScript"; "TS" matches "TypeScript"; "Py" matches "Python"
-  - "ReactJS" / "React.js" matches "React"; "Node" / "NodeJS" matches "Node.js"; "ExpressJS" matches "Express"
-  - "REST APIs" matches "RESTful APIs" or "REST"; "SQL" matches "SQL databases"; "Postgres" matches "PostgreSQL"
-  - "Git" matches "Git version control"; "LLMs" matches "Large Language Models" or "LLM APIs"; "k8s" matches "Kubernetes"
-- Partition "requiredSkills" cleanly: every item in "requiredSkills" MUST appear in EITHER "matchedSkills" OR "missingSkills" (never both, never omitted), using the exact same "name" and "priority" as in "requiredSkills".
-- "matchScore" MUST be an integer from 0 to 100 equal to the exact percentage of "requiredSkills" that appear in "matchedSkills": Math.round((matchedSkills.length / requiredSkills.length) * 100), or 0 if "requiredSkills" is empty.
-- "roadmap" MUST contain 4 or 5 ordered steps (step 1 to 4 or 5), prioritizing missing high- and medium-priority skills, and each step MUST include a concrete, small hands-on "project".
+Rules:
+- "priority" MUST be one of "high", "medium", or "low" based on importance in the job description.
+- "matchScore" MUST be an integer from 0 to 100 reflecting how well the candidate's skills match the job requirements. It should be calculated as the percentage of requiredSkills that appear in matchedSkills (synonyms count as matches).
+- Synonyms should be treated as matches (e.g., "Node.js" matches "Node JS").
+- "roadmap" MUST contain 4 or 5 ordered steps (step 1 to 4 or 5), prioritizing missing high/medium-priority skills, and each step MUST include a concrete, small hands-on "project".
 - Output ONLY raw JSON.`;
 
 /**
@@ -50,14 +44,14 @@ Matching and Scoring Rules:
  * @param {{ skills: string[], jobDescription: string }} input
  * @returns {string}
  */
-export function buildAnalysisPrompt({ skills, jobDescription }) {
+function buildAnalysisPrompt({ skills, jobDescription }) {
   return `Candidate Current Skills:
 ${skills.map((skill) => `- ${skill}`).join("\n")}
 
 Target Job Description:
 ${jobDescription}
 
-Compare the candidate's skills carefully against the job's required skills (including close synonyms and related skills), partition requiredSkills into matchedSkills and missingSkills using identical names, compute matchScore as the exact percentage of requiredSkills in matchedSkills, and return ONLY the JSON analysis object.`;
+Return ONLY the JSON analysis object.`;
 }
 
 /**
@@ -136,5 +130,20 @@ export async function analyzeSkillGap(input) {
     throw mapGeminiError(err);
   }
 
-  return parseAndValidateAnalysis(response?.text ?? "");
+  // Parse raw JSON from Gemini
+  const rawResult = parseAndValidateAnalysis(response?.text ?? "");
+
+  // Compute matchScore as percentage of requiredSkills that appear in matchedSkills (case‑insensitive).
+  // Simple synonym handling: treat hyphens/underscores and spaces as equivalent.
+  const required = rawResult.requiredSkills || [];
+  const matched = rawResult.matchedSkills || [];
+  const normalize = (str) => str.replace(/[\s_-]+/g, "").toLowerCase();
+  const requiredNorm = required.map((s) => normalize(s.name));
+  const matchedNormSet = new Set(matched.map((s) => normalize(s.name)));
+  const matchedCount = requiredNorm.reduce((cnt, name) => (matchedNormSet.has(name) ? cnt + 1 : cnt), 0);
+  const calcScore = required.length > 0 ? Math.round((matchedCount / required.length) * 100) : 0;
+  rawResult.matchScore = calcScore;
+
+  return rawResult;
 }
+

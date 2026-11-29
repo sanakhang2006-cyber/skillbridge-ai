@@ -124,6 +124,13 @@ export default function App() {
       <header className="app-header">
         <div className="brand-pill">SkillBridge AI</div>
         <h1>Bridge the gap to your next role</h1>
+        <p className="subtitle">Know your skill gap. Get your roadmap.</p>
+        <p className="subtitle">
+          Enter your current skills and a target job description to see your
+          match score, prioritized gaps, and a hands‑on learning roadmap.
+        </p>
+        <div className="brand-pill">SkillBridge AI</div>
+        <h1>Bridge the gap to your next role</h1>
         <p className="subtitle">
           Enter your current skills and a target job description to see your
           match score, prioritized gaps, and a hands-on learning roadmap.

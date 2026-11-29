@@ -130,6 +130,28 @@ function normalizeRoadmap(roadmap) {
 }
 
 /**
+ * Computes matchScore as the rounded percentage of requiredSkills present in matchedSkills.
+ * @param {Array<{ name: string }>} requiredSkills
+ * @param {Array<{ name: string }>} matchedSkills
+ * @returns {number}
+ */
+export function computeMatchScore(requiredSkills, matchedSkills) {
+  if (!Array.isArray(requiredSkills) || requiredSkills.length === 0) {
+    return 0;
+  }
+
+  const matchedNames = new Set(
+    matchedSkills.map((skill) => skill.name.trim().toLowerCase())
+  );
+
+  const matchedCount = requiredSkills.filter((skill) =>
+    matchedNames.has(skill.name.trim().toLowerCase())
+  ).length;
+
+  return Math.round((matchedCount / requiredSkills.length) * 100);
+}
+
+/**
  * Strips code fences, parses JSON, and validates the SkillBridge analysis schema.
  * @param {string} rawText
  */
@@ -164,11 +186,15 @@ export function parseAndValidateAnalysis(rawText) {
     );
   }
 
+  const requiredSkills = normalizeSkillList(parsed.requiredSkills, "requiredSkills");
+  const matchedSkills = normalizeSkillList(parsed.matchedSkills, "matchedSkills");
+  const missingSkills = normalizeSkillList(parsed.missingSkills, "missingSkills");
+
   return {
-    requiredSkills: normalizeSkillList(parsed.requiredSkills, "requiredSkills"),
-    matchedSkills: normalizeSkillList(parsed.matchedSkills, "matchedSkills"),
-    missingSkills: normalizeSkillList(parsed.missingSkills, "missingSkills"),
-    matchScore: Math.round(rawScore),
+    requiredSkills,
+    matchedSkills,
+    missingSkills,
+    matchScore: computeMatchScore(requiredSkills, matchedSkills),
     roadmap: normalizeRoadmap(parsed.roadmap),
   };
 }

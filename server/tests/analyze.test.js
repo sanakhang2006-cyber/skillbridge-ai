@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { createApp } from "../src/app.js";
-import { parseAndValidateAnalysis, stripCodeFences } from "../src/utils/json.js";
+import { SYSTEM_INSTRUCTION } from "../src/services/geminiService.js";
+import {
+  computeMatchScore,
+  parseAndValidateAnalysis,
+  stripCodeFences,
+} from "../src/utils/json.js";
 
 describe("stripCodeFences", () => {
   it("strips ```json fences and surrounding whitespace", () => {
@@ -20,9 +25,37 @@ describe("stripCodeFences", () => {
   });
 });
 
+describe("computeMatchScore", () => {
+  it("computes the rounded percentage of requiredSkills in matchedSkills", () => {
+    const required = [
+      { name: "JavaScript" },
+      { name: "React" },
+      { name: "RESTful APIs" },
+    ];
+    const matched = [{ name: "javascript" }, { name: "React" }];
+    assert.equal(computeMatchScore(required, matched), 67);
+  });
+
+  it("returns 0 when requiredSkills is empty", () => {
+    assert.equal(computeMatchScore([], []), 0);
+  });
+});
+
+describe("SYSTEM_INSTRUCTION", () => {
+  it("instructs synonym matching and percentage-based matchScore", () => {
+    assert.match(SYSTEM_INSTRUCTION, /JS.*JavaScript/i);
+    assert.match(SYSTEM_INSTRUCTION, /ReactJS.*React/i);
+    assert.match(SYSTEM_INSTRUCTION, /REST APIs.*RESTful APIs/i);
+    assert.match(SYSTEM_INSTRUCTION, /percentage of "requiredSkills" that appear in "matchedSkills"/i);
+  });
+});
+
 describe("parseAndValidateAnalysis", () => {
   const samplePayload = {
-    requiredSkills: [{ name: "Node.js", priority: "HIGH" }],
+    requiredSkills: [
+      { name: "Node.js", priority: "HIGH" },
+      { name: "Docker", priority: "medium" },
+    ],
     matchedSkills: [{ name: "Node.js", priority: "high" }],
     missingSkills: [{ name: "Docker", priority: "medium" }],
     matchScore: 72.4,
@@ -70,10 +103,10 @@ describe("parseAndValidateAnalysis", () => {
     ],
   };
 
-  it("parses fenced JSON and normalizes fields", () => {
+  it("parses fenced JSON, normalizes fields, and enforces exact matchScore percentage", () => {
     const fenced = "```json\n" + JSON.stringify(samplePayload) + "\n```";
     const result = parseAndValidateAnalysis(fenced);
-    assert.equal(result.matchScore, 72);
+    assert.equal(result.matchScore, 50);
     assert.equal(result.requiredSkills[0].priority, "high");
     assert.equal(result.roadmap.length, 4);
   });
